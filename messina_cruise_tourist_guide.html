@@ -1,0 +1,133 @@
+
+<style>
+  #map { height: 380px; width: 100%; border-radius: var(--border-radius-lg); border: 0.5px solid var(--color-border-tertiary); }
+  .filter-btn { padding: 6px 14px; border-radius: 20px; border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); color: var(--color-text-secondary); font-size: 13px; cursor: pointer; transition: all 0.15s; }
+  .filter-btn.active { background: var(--color-background-secondary); color: var(--color-text-primary); border-color: var(--color-border-primary); font-weight: 500; }
+  .place-card { background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 12px 14px; cursor: pointer; transition: border-color 0.15s; }
+  .place-card:hover { border-color: var(--color-border-primary); }
+  .star { color: #d97706; font-size: 12px; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 500; }
+  .badge-food { background: #fef3c7; color: #92400e; }
+  .badge-bar { background: #ede9fe; color: #5b21b6; }
+  .badge-sight { background: #d1fae5; color: #065f46; }
+  .badge-street { background: #fee2e2; color: #991b1b; }
+  .leaflet-popup-content-wrapper { border-radius: 10px !important; }
+  .popup-title { font-weight: 500; font-size: 14px; margin-bottom: 4px; }
+  .popup-meta { font-size: 12px; color: #666; }
+  .popup-rating { font-size: 12px; margin-top: 3px; }
+</style>
+
+<h2 class="sr-only">Guía turística interactiva de Messina para cruceristas — mapa con restaurantes, bares y puntos de interés</h2>
+
+<div style="padding: 1rem 0 0.5rem;">
+  <div style="display:flex; align-items:center; gap:10px; margin-bottom:12px; flex-wrap:wrap;">
+    <span style="font-size:15px; font-weight:500; color:var(--color-text-primary);">Messina Cruise Guide</span>
+    <span style="font-size:12px; color:var(--color-text-secondary); margin-left:2px;">— filtra por categoría</span>
+  </div>
+  <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;" id="filters">
+    <button class="filter-btn active" data-cat="all">Todos</button>
+    <button class="filter-btn" data-cat="food">Restaurantes</button>
+    <button class="filter-btn" data-cat="bar">Bares & Café</button>
+    <button class="filter-btn" data-cat="sight">Turismo</button>
+    <button class="filter-btn" data-cat="street">Street Food</button>
+  </div>
+  <div id="map"></div>
+  <div id="cards" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap:10px; margin-top:14px;"></div>
+</div>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const places = [
+  { name: "Ristorante Porta Messina", cat: "food", lat: 38.1872, lng: 15.5620, rating: 4.4, desc: "Auténtica cocina siciliana frente al puerto. Arancini, pesce spada, pasta fresca.", badge: "Restaurante", price: "€", distance: "1 min del puerto" },
+  { name: "Trattoria Del Popolo", cat: "food", lat: 38.1865, lng: 15.5503, rating: 4.3, desc: "Cocina casera siciliana, porciones generosas y precios muy razonables.", badge: "Trattoria", price: "€€", distance: "10 min a pie" },
+  { name: "Trattoria Paradisiculo", cat: "food", lat: 38.1905, lng: 15.5555, rating: 4.4, desc: "Menú diario con ingredientes frescos del huerto. Ambiente familiar auténtico.", badge: "Trattoria", price: "€€", distance: "12 min a pie" },
+  { name: "La trattoria Famiglia Morello", cat: "food", lat: 38.1910, lng: 15.5519, rating: 4.6, desc: "Buffet de €15 con lo mejor de la cocina messinese. Muy recomendada por turistas de crucero.", badge: "Trattoria", price: "€€", distance: "12 min a pie" },
+  { name: "Zio Angelo Cocktail Bar", cat: "bar", lat: 38.1861, lng: 15.5515, rating: 4.7, desc: "El mejor cocktail bar de Messina. Aperitivos generosos y ambiente de lujo.", badge: "Cocktail Bar", price: "€", distance: "10 min a pie" },
+  { name: "BAR Garibaldi Lounge", cat: "bar", lat: 38.1925, lng: 15.5566, rating: 4.9, desc: "Famoso por su granita siciliana y cannoli. Dueños increíblemente amables.", badge: "Café & Bar", price: "€", distance: "15 min a pie" },
+  { name: "Miscela d'Oro 1946", cat: "bar", lat: 38.1867, lng: 15.5559, rating: 4.4, desc: "Histórico café en Piazza Cairoli. Granita, brioche y ambiente clásico siciliano.", badge: "Café histórico", price: "€€", distance: "10 min a pie" },
+  { name: "La Fabbrica Alcolica", cat: "bar", lat: 38.1917, lng: 15.5561, rating: 4.6, desc: "Cócteles artesanales únicos cerca del Duomo. Bartenders apasionados.", badge: "Cocktail Bar", price: "€€", distance: "14 min a pie" },
+  { name: "Tyke Lounge Bar", cat: "bar", lat: 38.1905, lng: 15.5563, rating: 4.3, desc: "Ambiente moderno, sushi y cocktails. Muy céntrico y con vista a la calle.", badge: "Lounge Bar", price: "€€", distance: "13 min a pie" },
+  { name: "Rosticceria Famulari", cat: "street", lat: 38.1886, lng: 15.5540, rating: 4.3, desc: "Los mejores arancini de Messina. Famosa rosticcería siciliana desde siempre.", badge: "Street Food", price: "€", distance: "10 min a pie" },
+  { name: "Fontana di Orione", cat: "sight", lat: 38.1923, lng: 15.5543, rating: 4.4, desc: "Fuente renacentista del s. XVI en la Piazza del Duomo. Ver el reloj astronómico a las 12h.", badge: "Monumento", price: "Gratis", distance: "13 min a pie" },
+  { name: "Fontana di Nettuno", cat: "sight", lat: 38.1994, lng: 15.5578, rating: 4.5, desc: "Icónica escultura frente al puerto. Punto de inicio del paseo histórico.", badge: "Monumento", price: "Gratis", distance: "5 min a pie" },
+  { name: "Tempio di Cristo Re", cat: "sight", lat: 38.1963, lng: 15.5518, rating: 4.6, desc: "Vistas panorámicas de Messina y el Estrecho. Subir para la mejor foto de la ciudad.", badge: "Iglesia & Vistas", price: "€5", distance: "25 min a pie" },
+  { name: "Museo Regionale di Messina", cat: "sight", lat: 38.2167, lng: 15.5639, rating: 4.5, desc: "Dos Caravaggio originales + escultura del Neptuno. Imprescindible para los amantes del arte.", badge: "Museo", price: "€5", distance: "30 min (bus/taxi)" },
+  { name: "Passeggiata a Mare", cat: "sight", lat: 38.2011, lng: 15.5597, rating: 4.2, desc: "Paseo marítimo con vistas al Estrecho. Perfecto para pasear y fotografiar.", badge: "Paseo", price: "Gratis", distance: "20 min a pie" },
+];
+
+const colors = { food: "#d97706", bar: "#7c3aed", sight: "#059669", street: "#dc2626" };
+const icons = { food: "🍝", bar: "🍹", sight: "🏛", street: "🍊" };
+const badgeClass = { food: "badge-food", bar: "badge-bar", sight: "badge-sight", street: "badge-street" };
+
+let map, markers = [], currentCat = "all";
+
+function createIcon(cat) {
+  return L.divIcon({
+    html: `<div style="background:${colors[cat]};color:#fff;border-radius:50%;width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-size:14px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.3)">${icons[cat]}</div>`,
+    className: "", iconSize: [30,30], iconAnchor: [15,15], popupAnchor: [0,-15]
+  });
+}
+
+function renderCards(cat) {
+  const cards = document.getElementById("cards");
+  const filtered = cat === "all" ? places : places.filter(p => p.cat === cat);
+  cards.innerHTML = filtered.map((p, i) => `
+    <div class="place-card" onclick="focusPlace(${places.indexOf(p)})">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+        <span style="font-size:13px;font-weight:500;color:var(--color-text-primary);line-height:1.4">${p.name}</span>
+        <span class="badge ${badgeClass[p.cat]}">${p.badge}</span>
+      </div>
+      <div style="margin:5px 0 4px;display:flex;align-items:center;gap:8px;">
+        <span class="star">★</span><span style="font-size:12px;color:var(--color-text-secondary)">${p.rating}</span>
+        <span style="font-size:12px;color:var(--color-text-tertiary)">·</span>
+        <span style="font-size:12px;color:var(--color-text-secondary)">${p.price}</span>
+        <span style="font-size:12px;color:var(--color-text-tertiary)">·</span>
+        <span style="font-size:12px;color:var(--color-text-secondary)">${p.distance}</span>
+      </div>
+      <p style="font-size:12px;color:var(--color-text-secondary);margin:0;line-height:1.5">${p.desc}</p>
+    </div>
+  `).join("");
+}
+
+function focusPlace(idx) {
+  const p = places[idx];
+  map.setView([p.lat, p.lng], 16, {animate:true});
+  markers[idx].openPopup();
+}
+
+window.addEventListener("load", () => {
+  map = L.map("map").setView([38.1900, 15.5545], 14);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "© OpenStreetMap", maxZoom: 19
+  }).addTo(map);
+
+  L.marker([38.1900, 15.5610], {
+    icon: L.divIcon({
+      html: `<div style="background:#1d4ed8;color:#fff;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:500;white-space:nowrap;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.3)">⚓ Puerto Cruceros</div>`,
+      className:"", iconAnchor:[60,14]
+    })
+  }).addTo(map);
+
+  places.forEach((p, i) => {
+    const m = L.marker([p.lat, p.lng], {icon: createIcon(p.cat)}).addTo(map);
+    m.bindPopup(`<div class="popup-title">${icons[p.cat]} ${p.name}</div><div class="popup-meta">${p.distance} · ${p.price}</div><div class="popup-rating">★ ${p.rating} — ${p.desc.substring(0,60)}...</div>`);
+    markers.push(m);
+  });
+
+  renderCards("all");
+
+  document.getElementById("filters").addEventListener("click", e => {
+    const btn = e.target.closest(".filter-btn");
+    if (!btn) return;
+    document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    currentCat = btn.dataset.cat;
+    renderCards(currentCat);
+    markers.forEach((m, i) => {
+      const show = currentCat === "all" || places[i].cat === currentCat;
+      show ? m.addTo(map) : map.removeLayer(m);
+    });
+  });
+});
+</script>
